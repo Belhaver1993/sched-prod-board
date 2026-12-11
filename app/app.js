@@ -57,6 +57,41 @@ async function onAck(button, row, id) {
   }
 }
 
+// R2 (product, after step 1): Ack asks to confirm, and the confirm names the incident id. The confirm is
+// bound to the row that took the click, so a list that moved under the pointer shows up here, not in the ack.
+const confirmBox = document.querySelector('[data-testid="confirm"]');
+const confirmText = document.getElementById('confirm-text');
+const confirmAck = document.querySelector('[data-testid="confirm-ack"]');
+const confirmCancel = document.querySelector('[data-testid="confirm-cancel"]');
+let pending = null;
+
+function askToAck(button, row, i) {
+  pending = { button, row, id: i.id };
+  confirmText.textContent = `Ack ${i.id}? ${i.severity} · ${i.service} · ${i.region} · ${i.summary}`;
+  confirmAck.textContent = `Ack ${i.id}`;
+  confirmBox.hidden = false;
+  confirmCancel.focus();
+}
+function closeConfirm() {
+  confirmBox.hidden = true;
+  const back = pending?.button;
+  pending = null;
+  if (back?.isConnected && !back.disabled) back.focus();
+}
+confirmAck.addEventListener('click', () => {
+  if (!pending) return;
+  const { button, row, id } = pending;
+  closeConfirm();
+  onAck(button, row, id);
+});
+confirmCancel.addEventListener('click', closeConfirm);
+confirmBox.addEventListener('click', (e) => {
+  if (e.target === confirmBox) closeConfirm(); // a click outside the card cancels
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !confirmBox.hidden) closeConfirm();
+});
+
 function buildRow(i) {
   const row = el('li', { 'data-testid': 'incident-row', 'data-id': i.id, class: `row ${i.severity}` });
   row.append(
@@ -68,7 +103,7 @@ function buildRow(i) {
   row.append(time);
   const action = el('span', { class: 'action' });
   const button = el('button', { type: 'button', 'data-testid': 'ack' }, 'Ack');
-  button.addEventListener('click', () => onAck(button, row, i.id));
+  button.addEventListener('click', () => askToAck(button, row, i));
   action.append(button);
   row.append(action);
   if (acked.has(i.id)) markAcked(row, i.id);
